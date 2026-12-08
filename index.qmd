@@ -6,22 +6,24 @@ date: last-modified
 description: "Replace with a brief description for link previews."
 ---
 
-**Narrative word count:** Replace with a number from 750 to 1,000.
+**Narrative word count:** 817
 
 ## The question
 
-For aspiring e-book authors, understanding which factors are correlated with higher earnings can help them make smarter publishing decisions. Our project investigates the question: Which factors are associated with higher average daily author revenue for e-books? Using an Amazon e-book dataset from the CORGIS Dataset Project, we examined how variables such as genre, publisher type, average rating, total reviews, sale price, seller, and gross sales relate to author revenue.
+For aspiring e-book authors, understanding which factors are correlated with higher earnings can help them make smarter publishing decisions. Our project investigates the question: Which factors are associated with higher average daily author revenue for e-books? Using an Amazon e-book dataset from the CORGIS Dataset Project, we examined how variables such as genre, publisher type, average rating, total reviews, sale price, and gross sales relate to author revenue.
 
 Each observation represents one e-book listing, with the response variable as average daily author revenue. The purpose of this analysis is to provide useful insights for authors seeking to increase their earnings. However, because our data is observational, we can only recognize associations between variables but cannot determine direct causation. Additionally, our dataset may have selection bias because it primarily includes Amazon bestsellers, making it difficult to generalize our findings to all e-books.
 
 
 ## What the baseline shows
 
-We started the analysis by fitting a multiple linear regression model to examine how these different factors relate to average daily author revenue. Our baseline model included genre, publisher type, average rating, total reviews, sale price, seller, and gross sales as predictors. We chose this model because it allows us to investigate the relationship between each predictor and author revenue while accounting for the other predictors.
+We started the analysis by fitting a multiple linear regression model to examine how these different factors relate to average daily author revenue. Our baseline model included genre, publisher type, average rating, total reviews, sale price, and gross sales as predictors. We chose this model because it allows us to investigate the relationship between each predictor and author revenue while accounting for the other predictors.
 
 One notable finding from the baseline was the positive association between gross sales and author revenue. Holding all other predictors constant, we estimate that an additional $100 in average daily gross sales is associated with a $23.75 increase in mean daily author revenue (95% CI: $23.62 to $23.89).
 
 After fitting the baseline model, we checked the assumptions of linearity, normality, and equal variance--all three were violated. The distinct patterns in the residuals indicate that our baseline model may not display the complete relationship between our predictors and daily author revenue. Additionally, our baseline assumes that the relationship between gross sales and author revenue is the same across all publisher types. As a result, we included an interaction between gross sales and publisher type to better explain these relationships. 
+
+We also checked for severe problems of multicollinearity, but found no extreme cause for concern.
 
 
 ```{r}
@@ -38,6 +40,7 @@ library(bestglm)
 library(ggfortify)
 library(rsample)
 library(yardstick)
+library(corrplot)
 
 
 # Read in data
@@ -60,21 +63,20 @@ publishers_data <- publishers_data |>
     total_reviews = statistics.total.reviews
   )
 
-# Combine HarperCollins Publishers and Publishing (same seller)
 publishers <- publishers_data |>
-  mutate(
-    seller = dplyr::recode(
-      seller,
-      "HarperCollins Publishers" = "HarperCollins Publishing"
-    )
-  )
-
-publishers <- publishers |>
+  select(
+    author_revenue,
+    genre,
+    publisher_type,
+    seller,
+    average_rating,
+    total_reviews,
+    sale_price,
+    gross_sales
+  ) |>
   mutate(
     genre = as.factor(genre),
-    seller = as.factor(seller),
-    publisher_type = as.factor(publisher_type),
-    publisher_name = as.factor(publisher_name)
+    publisher_type = as.factor(publisher_type)
   )
 
 # Baseline linear model
@@ -84,7 +86,6 @@ starting_mod <- lm(
     average_rating +
     total_reviews +
     sale_price +
-    seller +
     gross_sales,
   data = publishers
 )
@@ -129,10 +130,12 @@ publishers |>
 # Breusch-Pagan
 bptest(starting_mod)
 
+# Multicollinearity test
+vif(starting_mod)
+
 # Interpret gross sales coefficient
 coef(starting_mod)["gross_sales"]
 coef(starting_mod)["gross_sales"] * 100
-
 
 # Confidence interval for uncertainty
 confint(starting_mod, "gross_sales") * 100
@@ -184,7 +187,6 @@ pub_lasso_data <- publishers |>
     author_revenue,
     genre,
     publisher_type,
-    seller,
     average_rating,
     total_reviews,
     sale_price,
@@ -192,7 +194,7 @@ pub_lasso_data <- publishers |>
   ) |>
   mutate(
     across(
-      c(genre, publisher_type, seller),
+      c(genre, publisher_type),
       as.factor
     )
   ) |>
@@ -202,7 +204,6 @@ pub_lasso_data <- publishers |>
 publishers_x <- model.matrix(
   author_revenue ~ genre +
     publisher_type +
-    seller +
     average_rating +
     total_reviews +
     sale_price +
@@ -232,6 +233,19 @@ pub_lasso_vars
 
 # Compare number of full model and LASSO variables
 length(pub_lasso_coef) - length(pub_lasso_vars)
+
+# Create a design matrix for the selected variables
+selected_var <- as.data.frame(
+  publishers_x[, pub_lasso_vars, drop = FALSE]
+)
+
+post_lasso_data <- data.frame(
+  author_revenue = publishers_y,
+  selected_var
+)
+
+post_lasso_mod <- lm(author_revenue ~ ., data = post_lasso_data)
+summary(post_lasso_mod)
 ```
 
 The LASSO selected variables are as follows:
@@ -240,7 +254,7 @@ The LASSO selected variables are as follows:
 pub_lasso_vars
 ```
 
-Our new model is much simpler with 12 less parameters than the full model, which will simplify prediction and interpretation.
+Although LASSO retained terms from every predictor group, a few group indicators were set to zero which narrows our scope.
 
 ### Interaction model: slope variability by publisher type
  
@@ -259,7 +273,6 @@ interaction_data <- publishers |>
     author_revenue,
     genre,
     publisher_type,
-    seller,
     average_rating,
     total_reviews,
     sale_price,
@@ -267,7 +280,7 @@ interaction_data <- publishers |>
   ) |>
   mutate(
     across(
-      c(genre, publisher_type, seller),
+      c(genre, publisher_type),
       as.factor
     )
   ) |>
@@ -315,7 +328,6 @@ slope_grid <- expand.grid(
   gross_sales = c(100, 200),
   publisher_type = levels(interaction_data$publisher_type),
   genre = interaction_data$genre[1],
-  seller = interaction_data$seller[1],
   average_rating = mean(interaction_data$average_rating),
   total_reviews = mean(interaction_data$total_reviews),
   sale_price = mean(interaction_data$sale_price)
@@ -325,8 +337,7 @@ slope_grid <- expand.grid(
       publisher_type,
       levels = levels(interaction_data$publisher_type)
     ),
-    genre = factor(genre, levels = levels(interaction_data$genre)),
-    seller = factor(seller, levels = levels(interaction_data$seller))
+    genre = factor(genre, levels = levels(interaction_data$genre))
   )
 
 
@@ -444,7 +455,7 @@ ranked_data <- publishers_data |>
     )
   )
 
-# Select variables for regression (no seller, due to overlap with publisher)
+# Select variables for regression
 regression_data <- ranked_data |>
   select(
     author_revenue,
@@ -632,11 +643,11 @@ Details are in the [AI-use record](ai-use.qmd).
 
 **Answer the research question directly. Distinguish statistical evidence from practical importance, state the most consequential limitations, and suggest one sensible next step. Avoid causal claims unless the study design supports them.**
 
-
+Our analysis found that gross sales was the only factor significantly associated with average daily author revenue. Although we initially expected publisher type to have a relationship with revenue from digital books, our results did not provide statistical evidence of such an association. However, statistical significance does not necessarily indicate practical importance, and the strength of the relationship between gross sales and average daily author revenue should also be considered. There are several limitations to keep in mind when interpreting these findings. First, our dataset only included Amazon e-books, which limits the extent to which our results can be generalized to the broader e-book market. Additionally, because our data was observational, we cannot conclude that a particular publisher type causes higher average daily author revenue. A sensible next step would be to collect data from a wider range of e-books and online platforms. This would help determine whether these relationships are consistent across different markets and provide authors with a better understanding of the factors associated with higher average daily revenue.
 
 ## Data and code
 
-- **Data:** Replace with a working source link or citation and any brief acquisition note needed to reproduce the project.
-- **Repository:** Replace with your repository URL.
+- **Data:** Bart, A. C. (2015). Publishers CSV file (Version 2.0.0) [Data set]. CORGIS Dataset Project. https://corgis-edu.github.io/corgis/csv/publishers/
+- **Repository:** https://github.com/briellegiles-lab/predicting_ebook_author_revenue.git
 - [AI-use record](ai-use.qmd)
 - **Other sources:** Cite package documentation, articles, code, and other sources that materially informed the work.
