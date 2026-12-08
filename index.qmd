@@ -8,52 +8,622 @@ description: "Replace with a brief description for link previews."
 
 **Narrative word count:** Replace with a number from 750 to 1,000.
 
-::: {.callout-tip}
-This template suggests one way to tell the story. You may rename, combine, or reorder headings and add, remove, or move code chunks. Use plots, tables, selected model output, and prose in whatever combination best communicates your evidence. Keep every required part easy to find, use no more than four primary figures or tables, and delete this note and all bold prompts before submitting.
-:::
-
 ## The question
 
-**In one or two short paragraphs, introduce the setting, audience, focused research question, data source, observational unit, response, important predictors, and one important data limitation. Lead with what makes the question worth answering.**
+For aspiring e-book authors, understanding which factors are correlated with higher earnings can help them make smarter publishing decisions. Our project investigates the question: Which factors are associated with higher average daily author revenue for e-books? Using an Amazon e-book dataset from the CORGIS Dataset Project, we examined how variables such as genre, publisher type, average rating, total reviews, sale price, seller, and gross sales relate to author revenue.
+
+Each observation represents one e-book listing, with the response variable as average daily author revenue. The purpose of this analysis is to provide useful insights for authors seeking to increase their earnings. However, because our data is observational, we can only recognize associations between variables but cannot determine direct causation. Additionally, our dataset may have selection bias because it primarily includes Amazon bestsellers, making it difficult to generalize our findings to all e-books.
+
 
 ## What the baseline shows
 
-**Describe and justify a simple course-based baseline regression model. Interpret the result that best establishes the rest of the story, including its direction, magnitude, scale, and uncertainty. Explain one limitation or unresolved pattern that motivates deeper analysis.**
+We started the analysis by fitting a multiple linear regression model to examine how these different factors relate to average daily author revenue. Our baseline model included genre, publisher type, average rating, total reviews, sale price, seller, and gross sales as predictors. We chose this model because it allows us to investigate the relationship between each predictor and author revenue while accounting for the other predictors.
+
+One notable finding from the baseline was the positive association between gross sales and author revenue. Holding all other predictors constant, we estimate that an additional $100 in average daily gross sales is associated with a $23.75 increase in mean daily author revenue (95% CI: $23.62 to $23.89).
+
+After fitting the baseline model, we checked the assumptions of linearity, normality, and equal variance--all three were violated. The distinct patterns in the residuals indicate that our baseline model may not display the complete relationship between our predictors and daily author revenue. Additionally, our baseline assumes that the relationship between gross sales and author revenue is the same across all publisher types. As a result, we included an interaction between gross sales and publisher type to better explain these relationships. 
+
 
 ```{r}
+#| echo: true
+#| output: false
+
 # Load packages and data, document preparation, and fit the baseline.
+library(tidyverse)
+library(car)
+library(lmtest)
+library(glmnet)
+library(ggplot2)
+library(bestglm)
+library(ggfortify)
+library(rsample)
+library(yardstick)
+
+
+# Read in data
+publishers_data <- read.csv("publishers.csv", header = T)
+
+# Rename the predictors
+publishers_data <- publishers_data |>
+  rename(
+    author_revenue = daily.average.author.revenue,
+    seller = sold.by,
+    amazon_revenue = daily.average.amazon.revenue,
+    gross_sales = daily.average.gross.sales,
+    publisher_revenue = daily.average.publisher.revenue,
+    units_sold = daily.average.units.sold,
+    publisher_name = publisher.name,
+    publisher_type = publisher.type,
+    average_rating = statistics.average.rating,
+    sale_price = statistics.sale.price,
+    sales_rank = statistics.sales.rank,
+    total_reviews = statistics.total.reviews
+  )
+
+# Combine HarperCollins Publishers and Publishing (same seller)
+publishers <- publishers_data |>
+  mutate(
+    seller = dplyr::recode(
+      seller,
+      "HarperCollins Publishers" = "HarperCollins Publishing"
+    )
+  )
+
+publishers <- publishers |>
+  mutate(
+    genre = as.factor(genre),
+    seller = as.factor(seller),
+    publisher_type = as.factor(publisher_type),
+    publisher_name = as.factor(publisher_name)
+  )
+
+# Baseline linear model
+starting_mod <- lm(
+  author_revenue ~ genre +
+    publisher_type +
+    average_rating +
+    total_reviews +
+    sale_price +
+    seller +
+    gross_sales,
+  data = publishers
+)
+
+## Assumption Checks: Linearity
+# Residuals vs Fitted
+publishers |>
+  mutate(fitted = fitted(starting_mod), residual = resid(starting_mod)) |>
+  ggplot(aes(x = fitted, y = residual)) +
+  geom_point(alpha = 0.6) +
+  geom_hline(yintercept = 0, color = "blue") +
+  geom_smooth(se = FALSE, color = "red") +
+  labs(
+    title = "Residuals vs Fitted values",
+    x = "Fitted Average Daily Author Revenue",
+    y = "Residual"
+  )
+
+# Added variable plot
+avPlots(starting_mod)
+
+## Assumption Checks: Normality
+# Q-Q plot
+par(mfrow = c(1, 2))
+hist(resid(starting_mod), main = "Histogram of residuals", xlab = "Residual")
+qqnorm(resid(starting_mod))
+qqline(resid(starting_mod), col = "blue")
+
+## Assumption Checks: Equal Variance
+# Scale-location plot
+publishers |>
+  mutate(fitted = fitted(starting_mod), st_resid = rstandard(starting_mod)) |>
+  ggplot(aes(x = fitted, y = sqrt(abs(st_resid)))) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(se = FALSE, color = "red") +
+  labs(
+    x = "Fitted ",
+    y = expression(sqrt("|Standardized residual|")),
+    title = "Scale-location plot"
+  )
+
+# Breusch-Pagan
+bptest(starting_mod)
+
+# Interpret gross sales coefficient
+coef(starting_mod)["gross_sales"]
+coef(starting_mod)["gross_sales"] * 100
+
+
+# Confidence interval for uncertainty
+confint(starting_mod, "gross_sales") * 100
 ```
 
 ```{r}
-# Show a primary figure or table only if it helps answer the question.
+# Continuous variables against publisher type
+publishers_data |>
+  pivot_longer(
+    cols = c(average_rating, total_reviews, sale_price, gross_sales),
+    names_to = "predictor",
+    values_to = "value"
+  ) |>
+  ggplot(aes(x = value, y = author_revenue, color = publisher_type)) +
+  geom_point() +
+  facet_wrap(
+    ~predictor,
+    scales = "free",
+    labeller = as_labeller(c(
+      average_rating = "Average Rating",
+      total_reviews = "Total Reviews",
+      sale_price = "Sale Price",
+      gross_sales = "Daily Average Gross Sales"
+    ))
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  labs(
+    title = "Average Daily Author Revenue vs Continuous Predictors",
+    subtitle = "Colored by Publisher Type",
+    x = "Value",
+    y = "Average Daily Author Revenue",
+    color = "Publisher Type"
+  )
 ```
 
 ## Going beyond the baseline
 
-**Use two STAT 330 method families. Give each part a descriptive heading that states the question or finding, not an assignment label. Explain why you chose each method, how you checked it, and what it adds to the answer.**
+### LASSO Analysis for variable selection
 
-### Replace with a question or finding
-
-**Present one method and its most useful evidence.**
+Because of the large amount of predictors, we wanted to use a method for variable selection. To do this, we used LASSO because of its ability to shrink coefficients to zero. This method also uses k-fold cross-validation, which allows us to choose the LASSO model with the lowest MSE to enable better prediction.
 
 ```{r}
-# Analysis code for this part.
+#| echo: true
+#| output: false
+
+# Reconfigure data
+pub_lasso_data <- publishers |>
+  select(
+    author_revenue,
+    genre,
+    publisher_type,
+    seller,
+    average_rating,
+    total_reviews,
+    sale_price,
+    gross_sales
+  ) |>
+  mutate(
+    across(
+      c(genre, publisher_type, seller),
+      as.factor
+    )
+  ) |>
+  drop_na()
+
+# Save the matrices
+publishers_x <- model.matrix(
+  author_revenue ~ genre +
+    publisher_type +
+    seller +
+    average_rating +
+    total_reviews +
+    sale_price +
+    gross_sales,
+  data = pub_lasso_data
+)[, -1, drop = FALSE]
+publishers_y <- pub_lasso_data$author_revenue
+
+# Conduct 10 fold cross-validation
+pub_lasso_cv <- cv.glmnet(
+  x = publishers_x,
+  y = publishers_y,
+  type.measure = "mse",
+  alpha = 1,
+  nfolds = 10
+)
+autoplot(pub_lasso_cv, label = FALSE) + theme_bw()
+
+# Look at the coefficients
+pub_lasso_coef <- as.matrix(coef(pub_lasso_cv, s = "lambda.min"))
+pub_lasso_coef
+pub_lasso_vars <- setdiff(
+  rownames(pub_lasso_coef)[pub_lasso_coef[, 1] != 0],
+  "(Intercept)"
+)
+pub_lasso_vars
+
+# Compare number of full model and LASSO variables
+length(pub_lasso_coef) - length(pub_lasso_vars)
 ```
 
-### Replace with another question or finding
-
-**Present a method from a different family and its most useful evidence. Combine this with the preceding subsection if that creates a clearer story.**
-
+The LASSO selected variables are as follows:
 ```{r}
-# Analysis code for this part.
+# Display the variables selected
+pub_lasso_vars
 ```
 
-## A new direction with AI
+Our new model is much simpler with 12 less parameters than the full model, which will simplify prediction and interpretation.
 
-**Explain the need revealed by your preliminary course-based work, the extension you implemented with AI support, and what it contributes to the same research question. Show its substantive result on this page and summarize your independent checks. If the extension is an untaught comparator, evaluate it against the core course-based model. Link to the AI-use record instead of placing a transcript here.**
+### Interaction model: slope variability by publisher type
+ 
+The baseline model assumes the same gross-sales slope for every publisher type. Because of this, we added an interaction to test if the association is different across groups. In the figure, predicted author revenue increases with gross sales for all types but the slopes themselves vary. For each additional $100 in gross sales, the predicted revenue increases by about $66 for indie listings, $35 for Amazon, and $20 for Big Five, single-author, and small/medium listings while holding other predictors constant.
+
+The interaction model’s R^2 increased from ≈0.840 to ≈0.991. Those differences reflect the data-set’s built-in author revenue rates of 20%, 35%, or 70% of gross sales described by the interaction pattern. However it does not show that publisher causes higher revenue. 
+
 
 ```{r}
-# Implement the verified extension or show its most useful result.
+#| echo: true
+#| output: false
+
+# Reconfigure data
+interaction_data <- publishers |>
+  select(
+    author_revenue,
+    genre,
+    publisher_type,
+    seller,
+    average_rating,
+    total_reviews,
+    sale_price,
+    gross_sales
+  ) |>
+  mutate(
+    across(
+      c(genre, publisher_type, seller),
+      as.factor
+    )
+  ) |>
+  drop_na()
+
+# Save the interaction model
+interaction_model <- lm(
+  author_revenue ~ genre +
+    publisher_type +
+    average_rating +
+    total_reviews +
+    sale_price +
+    gross_sales +
+    gross_sales:publisher_type,
+  data = interaction_data
+)
+
+# Comparing Baseline and Interaction Model
+model_fit <- tibble(
+  model = c("Baseline", "Interaction"),
+  R_squared = c(
+    summary(starting_mod)$r.squared,
+    summary(interaction_model)$r.squared
+  )
+)
+
+model_fit
+
+# Test If Interaction Improves The Model
+anova(starting_mod, interaction_model)
+
+# Checking author-revenue rates by publisher type
+interaction_data |>
+  mutate(
+    revenue_rate = round(author_revenue / gross_sales, 2)
+  ) |>
+  count(publisher_type, revenue_rate) |>
+  group_by(publisher_type) |>
+  mutate(percent = round(100 * n / sum(n), 1)) |>
+  ungroup()
+
+
+# Comparing predictions at $100 and $200 in gross sales
+slope_grid <- expand.grid(
+  gross_sales = c(100, 200),
+  publisher_type = levels(interaction_data$publisher_type),
+  genre = interaction_data$genre[1],
+  seller = interaction_data$seller[1],
+  average_rating = mean(interaction_data$average_rating),
+  total_reviews = mean(interaction_data$total_reviews),
+  sale_price = mean(interaction_data$sale_price)
+) |>
+  mutate(
+    publisher_type = factor(
+      publisher_type,
+      levels = levels(interaction_data$publisher_type)
+    ),
+    genre = factor(genre, levels = levels(interaction_data$genre)),
+    seller = factor(seller, levels = levels(interaction_data$seller))
+  )
+
+
+slope_grid$prediction <- predict(
+  interaction_model,
+  newdata = slope_grid
+)
+
+
+publisher_slope_table <- slope_grid |>
+  group_by(publisher_type) |>
+  summarise(
+    increase_per_100 = prediction[gross_sales == 200] -
+      prediction[gross_sales == 100],
+    .groups = "drop"
+  )
+
+publisher_slope_table
+
+
+# Create a grid for prediction
+pred_grid <- expand.grid(
+  gross_sales = seq(
+    min(interaction_data$gross_sales),
+    max(interaction_data$gross_sales),
+    length.out = 200
+  ),
+  publisher_type = unique(interaction_data$publisher_type),
+  genre = interaction_data$genre[1],
+  average_rating = mean(interaction_data$average_rating),
+  total_reviews = mean(interaction_data$total_reviews),
+  sale_price = mean(interaction_data$sale_price)
+)
+
+pred_grid$prediction <- predict(interaction_model, newdata = pred_grid)
+
+# Plot the interaction
+ggplot() +
+  geom_point(
+    data = interaction_data,
+    aes(x = gross_sales, y = author_revenue, color = publisher_type),
+    alpha = 0.4
+  ) +
+  geom_line(
+    data = pred_grid,
+    aes(
+      x = gross_sales,
+      y = prediction,
+      color = publisher_type,
+      group = publisher_type
+    )
+  ) +
+  labs(
+    title = "Predicted Author Revenue by Gross Sales and Publisher Type",
+    x = "Daily Average Gross Sales",
+    y = "Daily Average Author Revenue",
+    color = "Publisher Type"
+  ) +
+  theme_minimal()
+
+
+coef(interaction_model)
+anova(starting_mod, interaction_model)
+```
+
+```{r}
+# Plot the interaction: for display
+ggplot() +
+  geom_point(
+    data = interaction_data,
+    aes(x = gross_sales, y = author_revenue, color = publisher_type),
+    alpha = 0.4
+  ) +
+  geom_line(
+    data = pred_grid,
+    aes(
+      x = gross_sales,
+      y = prediction,
+      color = publisher_type,
+      group = publisher_type
+    )
+  ) +
+  labs(
+    title = "Predicted Author Revenue by Gross Sales and Publisher Type",
+    x = "Daily Average Gross Sales",
+    y = "Daily Average Author Revenue",
+    color = "Publisher Type"
+  ) +
+  theme_minimal()
+```
+
+## A new direction with AI: Stratifying by sales quartile
+
+
+Because our data is largely bestsellers, we wanted to analyze four different quartiles of sales based on their rank. From our analysis, we have evidence that the average rating and gross sales slopes significantly differ across quartiles, and adding quartile levels improves the model for predicted average author revenue. From cross-validation, we see that books in the first quartile (strongest sales rank) have higher prediction error than the other quartiles. Further, the quartiles have different publisher type representation; the first quartile has more from the big five publishers, and the fourth quartile host more small publishers.
+
+
+```{r}
+#| echo: true
+#| output: false
+#| 
+# Save ranks
+ranked_data <- publishers_data |>
+  filter(!is.na(sales_rank)) |>
+  mutate(
+    sales_rank_quartile = factor(
+      ntile(sales_rank, 4),
+      levels = 1:4,
+      labels = c(
+        "Q1: strongest rank",
+        "Q2",
+        "Q3",
+        "Q4: weakest rank"
+      )
+    )
+  )
+
+# Select variables for regression (no seller, due to overlap with publisher)
+regression_data <- ranked_data |>
+  select(
+    author_revenue,
+    sales_rank_quartile,
+    genre,
+    publisher_type,
+    average_rating,
+    total_reviews,
+    sale_price,
+    gross_sales
+  ) |>
+  drop_na() |>
+  mutate(
+    across(c(genre, publisher_type), as.factor)
+  )
+
+# Check groups are approximately even
+regression_data |>
+  count(sales_rank_quartile)
+
+rank_additive_mod <- lm(
+  author_revenue ~ sales_rank_quartile +
+    genre +
+    publisher_type +
+    average_rating +
+    total_reviews +
+    sale_price +
+    gross_sales,
+  data = regression_data
+)
+
+rank_slopes_mod <- lm(
+  author_revenue ~ sales_rank_quartile *
+    (average_rating + gross_sales) +
+    genre +
+    publisher_type +
+    total_reviews +
+    sale_price,
+  data = regression_data
+)
+
+no_rank_mod <- lm(
+  author_revenue ~ genre +
+    publisher_type +
+    average_rating +
+    total_reviews +
+    sale_price +
+    gross_sales,
+  data = regression_data
+)
+
+# Joint test: do the rating and gross-sales slopes vary by quartile?
+anova(rank_additive_mod, rank_slopes_mod)
+
+summary(rank_slopes_mod)
+
+# Does author revenue vary by quartile?
+anova(no_rank_mod, rank_slopes_mod)
+
+# Cross-validate by quartile
+set.seed(12326)
+base_formula <- author_revenue ~ genre +
+  publisher_type +
+  average_rating +
+  total_reviews +
+  sale_price +
+  gross_sales
+
+cv_data <- regression_data |>
+  group_by(sales_rank_quartile) |>
+  mutate(fold = sample(rep(1:10, length.out = n()))) |>
+  ungroup() |>
+  mutate(row_id = row_number())
+
+cv_predictions <- map_dfr(1:10, function(k) {
+  train_data <- filter(cv_data, fold != k)
+  test_data <- filter(cv_data, fold == k)
+
+  fit <- lm(base_formula, data = train_data)
+
+  tibble(
+    row_id = test_data$row_id,
+    sales_rank_quartile = test_data$sales_rank_quartile,
+    observed = test_data$author_revenue,
+    predicted = as.numeric(predict(fit, newdata = test_data))
+  )
+})
+
+cv_summary <- cv_predictions |>
+  group_by(sales_rank_quartile) |>
+  summarize(
+    mean_revenue = mean(observed),
+    RMSE = sqrt(mean((observed - predicted)^2)),
+    .groups = "drop"
+  )
+
+cv_summary
+
+# Which publishers are in the strongest vs weakest ranks?
+publisher_mix <- ranked_data |>
+  filter(!is.na(publisher_type)) |>
+  count(sales_rank_quartile, publisher_type, name = "books") |>
+  group_by(sales_rank_quartile) |>
+  mutate(share = books / sum(books)) |>
+  ungroup()
+
+ggplot(publisher_mix, aes(sales_rank_quartile, share, fill = publisher_type)) +
+  geom_col() +
+  scale_x_discrete(
+    labels = c(
+      "Q1: strongest rank" = "Q1",
+      "Q2" = "Q2",
+      "Q3" = "Q3",
+      "Q4: weakest rank" = "Q4"
+    )
+  ) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(
+    x = "Sales-rank quartile",
+    y = "Share of books in quartile",
+    fill = "Publisher type"
+  ) +
+  theme_minimal()
+
+# Which publisher names account for the books in the strongest quartile?
+q1_publishers <- ranked_data |>
+  filter(
+    sales_rank_quartile == "Q1: strongest rank",
+    !is.na(publisher_type),
+    !is.na(publisher_name)
+  ) |>
+  count(publisher_type, publisher_name, name = "books") |>
+  group_by(publisher_type) |>
+  arrange(desc(books), .by_group = TRUE) |>
+  mutate(share_within_type = books / sum(books)) |>
+  ungroup()
+
+# Top publishers within publisher type
+q1_publishers |>
+  group_by(publisher_type) |>
+  slice_head(n = 10) |>
+  ungroup()
+
+# Fraction of each type's Q1 books accounted for by its top five publishers
+q1_publishers |>
+  group_by(publisher_type) |>
+  summarise(
+    total_books = sum(books),
+    number_of_publishers = n(),
+    top_five_share = sum(head(books, 5)) / sum(books),
+    .groups = "drop"
+  )
+```
+
+```{r}
+# Important figure: publisher type across the four sales quartiles
+ggplot(publisher_mix, aes(sales_rank_quartile, share, fill = publisher_type)) +
+  geom_col() +
+  scale_x_discrete(
+    labels = c(
+      "Q1: strongest rank" = "Q1",
+      "Q2" = "Q2",
+      "Q3" = "Q3",
+      "Q4: weakest rank" = "Q4"
+    )
+  ) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(
+    x = "Sales-rank quartile",
+    y = "Share of books in quartile",
+    fill = "Publisher type",
+    caption = "Key: Q1 = strongest sales rank | Q4 = weakest sales rank"
+  ) +
+  theme_minimal() +
+  theme(plot.caption = element_text(hjust = 0))
+
+# Important figure: ANOVA results
+anova(rank_additive_mod, rank_slopes_mod)
+anova(no_rank_mod, rank_slopes_mod)
 ```
 
 Details are in the [AI-use record](ai-use.qmd).
@@ -61,6 +631,8 @@ Details are in the [AI-use record](ai-use.qmd).
 ## What this means
 
 **Answer the research question directly. Distinguish statistical evidence from practical importance, state the most consequential limitations, and suggest one sensible next step. Avoid causal claims unless the study design supports them.**
+
+
 
 ## Data and code
 

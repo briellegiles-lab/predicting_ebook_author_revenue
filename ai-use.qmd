@@ -131,3 +131,36 @@ Even after checking our model for robustness, selection bias may still be a sign
 ## Other AI use, if any
 
 Used AI to generate the latex code for the model formula.
+
+Prompt: I want to evaluate how average daily author revenue is effected by publisher by separating my data into 4 quartiles by sales rank. I want to cross-validate for each quartile to see if there is a change in prediction accuracy for each quartile, and check whether there is a difference in representation of publishers amongst quartiles. Could you give me the steps to complete this analysis?
+
+Response: Here’s a step-by-step plan, without the code. I’m taking “quartiles” to mean quartiles of sales_rank: Q1 has the lowest rank numbers and strongest sellers; Q4 has the highest rank numbers and weaker sellers within this dataset.
+1. Define the analysis sample and quartiles
+- Exclude books with missing sales_rank, since they can’t be assigned to a quartile.
+- Divide the remaining books into four roughly equal-sized sales-rank groups.
+- Record each quartile’s rank range and observation count. Tied ranks may make the groups slightly uneven—or, with equal-sized binning, split ties between groups.
+- For regression, also handle missing values in the response and model predictors. Check the final usable count in each quartile.
+2. Measure publisher representation
+Use two levels of publisher information, since they answer different questions:
+- publisher_type: Within each quartile, calculate the count and percentage of books from each type. Compare percentages across quartiles.
+- publisher_name: Within each quartile, count books per publisher. Report the number of distinct publishers and how much of the quartile is represented by the top few publishers.
+Percentages are more useful than counts for comparing quartiles because the quartile sizes may differ.
+3. Compare the revenue associations across quartiles
+Fit the same regression specification separately in each quartile. Compare the estimated publisher-type differences and the gross-sales slopes across the four fitted models. Keep the predictor set and outcome definition consistent so the estimates are comparable.
+
+Your earlier alias() output showed that seller overlaps with publisher_type. For a regression about broad publisher types, keep publisher_type and omit seller; use publisher_name in the separate representation analysis. If you instead want the regression to compare individual sellers, use seller and omit publisher_type.
+
+Comparing four separate estimates is descriptive. If you also want a formal test of whether publisher-related associations differ across quartiles, fit a pooled regression with quartile-by-publisher interactions and use a partial F-test.
+4. Cross-validate within each quartile
+For a quartile-specific prediction comparison:
+- Split each quartile’s books into the same number of folds, such as 10.
+- For each fold, fit the quartile’s model on the other nine folds and predict revenue for the held-out fold.
+- Combine the held-out predictions so every book has a prediction from a model that did not train on it.
+- Calculate RMSE and MAE for each quartile. Include the quartile’s mean revenue, and consider relative RMSE, because error sizes can be larger in groups with higher revenue.
+If you want to know whether publisher information improves prediction within each quartile, compare two models there: one with publisher information and one without it. Use the same folds for both, then compare their cross-validated errors.
+5. Check the models and interpret the results
+- Check that each quartile has enough observations and variation in its publisher categories to estimate the model.
+- Check for rank-deficient fits in each model, since sparse categories or overlapping predictors can make some coefficients unestimable.
+- Present the publisher representation table or chart, a comparison of quartile-specific estimates, and a table of cross-validated errors.
+- Describe findings as associations within this bestseller-focused sample. Quartile comparisons can show where publisher representation or prediction performance differs, but they don’t remove selection bias or establish that publishers cause revenue differences.
+
