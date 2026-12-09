@@ -424,7 +424,8 @@ ggplot() +
   theme_minimal()
 ```
 
-## A new direction with AI: Stratifying by sales quartile
+## A new direction with AI
+### Stratifying by sales quartile
 
 
 Because our data is largely bestsellers, we wanted to analyze four different quartiles of sales based on their rank. From our analysis, we have evidence that the average rating and gross sales slopes significantly differ across quartiles, and adding quartile levels improves the model for predicted average author revenue. From cross-validation, we see that books in the first quartile (strongest sales rank) have higher prediction error than the other quartiles. Further, the quartiles have different publisher type representation; the first quartile has more from the big five publishers, and the fourth quartile host more small publishers.

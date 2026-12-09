@@ -2679,7 +2679,10 @@ font-size: 0.88rem;
   <li><a href="#lasso-analysis-for-variable-selection" id="toc-lasso-analysis-for-variable-selection" class="nav-link" data-scroll-target="#lasso-analysis-for-variable-selection">LASSO Analysis for variable selection</a></li>
   <li><a href="#interaction-model-slope-variability-by-publisher-type" id="toc-interaction-model-slope-variability-by-publisher-type" class="nav-link" data-scroll-target="#interaction-model-slope-variability-by-publisher-type">Interaction model: slope variability by publisher type</a></li>
   </ul></li>
-  <li><a href="#a-new-direction-with-ai-stratifying-by-sales-quartile" id="toc-a-new-direction-with-ai-stratifying-by-sales-quartile" class="nav-link" data-scroll-target="#a-new-direction-with-ai-stratifying-by-sales-quartile">A new direction with AI: Stratifying by sales quartile</a></li>
+  <li><a href="#a-new-direction-with-ai" id="toc-a-new-direction-with-ai" class="nav-link" data-scroll-target="#a-new-direction-with-ai">A new direction with AI</a>
+  <ul class="collapse">
+  <li><a href="#stratifying-by-sales-quartile" id="toc-stratifying-by-sales-quartile" class="nav-link" data-scroll-target="#stratifying-by-sales-quartile">Stratifying by sales quartile</a></li>
+  </ul></li>
   <li><a href="#what-this-means" id="toc-what-this-means" class="nav-link" data-scroll-target="#what-this-means">What this means</a></li>
   <li><a href="#data-and-code" id="toc-data-and-code" class="nav-link" data-scroll-target="#data-and-code">Data and code</a></li>
   </ul>
@@ -3169,8 +3172,10 @@ font-size: 0.88rem;
 </div>
 </section>
 </section>
-<section id="a-new-direction-with-ai-stratifying-by-sales-quartile" class="level2">
-<h2 class="anchored" data-anchor-id="a-new-direction-with-ai-stratifying-by-sales-quartile">A new direction with AI: Stratifying by sales quartile</h2>
+<section id="a-new-direction-with-ai" class="level2">
+<h2 class="anchored" data-anchor-id="a-new-direction-with-ai">A new direction with AI</h2>
+<section id="stratifying-by-sales-quartile" class="level3">
+<h3 class="anchored" data-anchor-id="stratifying-by-sales-quartile">Stratifying by sales quartile</h3>
 <p>Because our data is largely bestsellers, we wanted to analyze four different quartiles of sales based on their rank. From our analysis, we have evidence that the average rating and gross sales slopes significantly differ across quartiles, and adding quartile levels improves the model for predicted average author revenue. From cross-validation, we see that books in the first quartile (strongest sales rank) have higher prediction error than the other quartiles. Further, the quartiles have different publisher type representation; the first quartile has more from the big five publishers, and the fourth quartile host more small publishers.</p>
 <div class="cell">
 <details class="code-fold">
@@ -3416,6 +3421,7 @@ Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&
 </div>
 </div>
 <p>Details are in the <a href="./ai-use.html">AI-use record</a>.</p>
+</section>
 </section>
 <section id="what-this-means" class="level2">
 <h2 class="anchored" data-anchor-id="what-this-means">What this means</h2>
