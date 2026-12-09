@@ -36,12 +36,7 @@ library(car)
 library(lmtest)
 library(glmnet)
 library(ggplot2)
-library(bestglm)
 library(ggfortify)
-library(rsample)
-library(yardstick)
-library(corrplot)
-
 
 # Read in data
 publishers_data <- read.csv("publishers.csv", header = T)
@@ -641,13 +636,27 @@ Details are in the [AI-use record](ai-use.qmd).
 
 ## What this means
 
-**Answer the research question directly. Distinguish statistical evidence from practical importance, state the most consequential limitations, and suggest one sensible next step. Avoid causal claims unless the study design supports them.**
-
 Our analysis found that gross sales was the only factor significantly associated with average daily author revenue. Although we initially expected publisher type to have a relationship with revenue from digital books, our results did not provide statistical evidence of such an association. However, statistical significance does not necessarily indicate practical importance, and the strength of the relationship between gross sales and average daily author revenue should also be considered. There are several limitations to keep in mind when interpreting these findings. First, our dataset only included Amazon e-books, which limits the extent to which our results can be generalized to the broader e-book market. Additionally, because our data was observational, we cannot conclude that a particular publisher type causes higher average daily author revenue. A sensible next step would be to collect data from a wider range of e-books and online platforms. This would help determine whether these relationships are consistent across different markets and provide authors with a better understanding of the factors associated with higher average daily revenue.
 
 ## Data and code
 
 - **Data:** Bart, A. C. (2015). Publishers CSV file (Version 2.0.0) [Data set]. CORGIS Dataset Project. https://corgis-edu.github.io/corgis/csv/publishers/
-- **Repository:** https://github.com/briellegiles-lab/predicting_ebook_author_revenue.git
+- **Repository:** [GitHub Repository](https://github.com/briellegiles-lab/predicting_ebook_author_revenue.git)
 - [AI-use record](ai-use.qmd)
-- **Other sources:** Cite package documentation, articles, code, and other sources that materially informed the work.
+- **Other sources:** 
+
+    Fox, J., & Weisberg, S. (2019). *An R companion to applied regression* (3rd ed.). Sage.
+
+    Friedman, J., Hastie, T., & Tibshirani, R. (2010). Regularization paths for generalized linear models via coordinate descent. *Journal of Statistical Software, 33*(1), 1–22. https://doi.org/10.18637/jss.v033.i01
+
+    R Core Team. (2026). *R: A language and environment for statistical computing*. R Foundation for Statistical Computing. https://www.R-project.org/
+
+    Tang, Y., Horikoshi, M., & Li, W. (2016). ggfortify: Unified interface to visualize statistical result of popular R packages. *The R Journal, 8*(2), 474–485. https://doi.org/10.32614/RJ-2016-060
+
+    Wickham, H. (2016). *ggplot2: Elegant graphics for data analysis*. Springer.
+
+    Wickham, H., Averick, M., Bryan, J., Chang, W., McGowan, L. D., François, R., Grolemund, G., Hayes, A., Henry, L., Hester, J., Kuhn, M., Pedersen, T. L., Miller, E., Bache, S. M., Müller, K., Ooms, J., Robinson, D., Seidel, D. P., Spinu, V., ... Yutani, H. (2019). Welcome to the tidyverse. *Journal of Open Source Software, 4*(43), 1686. https://doi.org/10.21105/joss.01686
+
+    Wickham, H., Pedersen, T., & Seidel, D. (2025). *scales: Scale functions for visualization* (R package version 1.4.0). https://doi.org/10.32614/CRAN.package.scales
+
+    Zeileis, A., & Hothorn, T. (2002). Diagnostic checking in regression relationships. *R News, 2*(3), 7–10. https://CRAN.R-project.org/doc/Rnews/
