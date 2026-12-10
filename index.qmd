@@ -6,7 +6,7 @@ date: last-modified
 description: "Replace with a brief description for link previews."
 ---
 
-**Narrative word count:** 817
+**Narrative word count:** 902
 
 ## The question
 
@@ -249,7 +249,56 @@ The LASSO selected variables are as follows:
 pub_lasso_vars
 ```
 
-Although LASSO retained terms from every predictor group, a few group indicators were set to zero which narrows our scope.
+We also examined the coefficient paths to see how the penalty affected the model’s coefficients and which terms remained in the model at the value selected through cross-validation. 
+```{r}
+# Get coefficient values across the LASSO path
+beta_mat <- as.matrix(pub_lasso_cv$glmnet.fit$beta)
+
+lasso_path <- as_tibble(beta_mat, rownames = "term") |>
+  pivot_longer(
+    cols = -term,
+    names_to = "lambda_id",
+    values_to = "coefficient"
+  ) |>
+  mutate(
+    lambda = pub_lasso_cv$glmnet.fit$lambda[
+      match(lambda_id, colnames(beta_mat))
+    ],
+    selection = if_else(
+      term %in% pub_lasso_vars,
+      "Nonzero at lambda.min",
+      "Zero at lambda.min"
+    )
+  )
+
+# Plot coefficient paths
+ggplot(
+  lasso_path,
+  aes(x = lambda, y = coefficient, group = term, color = selection)
+) +
+  geom_line(linewidth = 0.7) +
+  geom_vline(
+    xintercept = pub_lasso_cv$lambda.min,
+    linetype = "dashed"
+  ) +
+  scale_x_log10() +
+  scale_color_manual(
+    values = c(
+      "Nonzero at lambda.min" = "#1F78B4",
+      "Zero at lambda.min" = "gray70"
+    )
+  ) +
+  labs(
+    title = "LASSO Coefficient Paths",
+    subtitle = "Dashed line marks lambda.min, selected by cross-validation",
+    x = expression(lambda),
+    y = "Coefficient estimate",
+    color = NULL
+  ) +
+  theme_bw()
+```
+
+In the graph, the dashed line marks the penalty value selected through cross-validation. At this value, terms with nonzero coefficients were retained, while the remaining terms were shrunk to zero. As the penalty increased, more coefficient estimates moved toward zero. This plot shows how LASSO selected a smaller set of terms for the model. Although LASSO retained terms from every predictor group, a few group indicators were set to zero which narrows our scope. 
 
 ### Interaction model: slope variability by publisher type
  
